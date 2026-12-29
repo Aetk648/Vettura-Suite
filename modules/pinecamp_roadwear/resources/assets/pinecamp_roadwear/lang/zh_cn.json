@@ -1,0 +1,8 @@
+{
+  "message.pinecamp_roadwear.park": "请先停稳并让乘员下车",
+  "message.pinecamp_roadwear.locked": "请先解锁载具",
+  "message.pinecamp_roadwear.repair": "车身仍有损伤，修好后会自动清洁",
+  "message.pinecamp_roadwear.busy": "正在恢复原车漆",
+  "message.pinecamp_roadwear.clean": "车身已经干净了",
+  "message.pinecamp_roadwear.started": "已开始清洁，约 60 秒后恢复原车漆"
+}

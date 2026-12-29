@@ -1,0 +1,136 @@
+package iceworks;
+
+import com.antaurora.vettura.vehicle.PickupTruckEntity;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import java.io.DataInputStream;
+import java.io.IOException;
+
+/** Adds the articulated shoes to the permanent belts on tracked vehicles.
+ * Uses Vettura's interpolated spin angles, including reverse, braking and slip.
+ * The two sides are sampled separately at the middle road wheels.
+ */
+@EventBusSubscriber(modid=suite.VetturaSuite.ID, value=Dist.CLIENT)
+public final class TrackRenderer {
+    private TrackRenderer() {}
+    private static final Belt CAT = new Belt("icefield:panther"), POD = new Belt("icefield:panthercargo");
+    /** Both the animated atlas and the path table belong to one vehicle model. */
+    private static final class Belt {
+        final ResourceLocation id, texture;
+        final int wheels, links, teeth, steps;
+        final double extent;
+        final float[] path;
+        final float[][] shoe;
+        Belt(String model){
+            this.id=ResourceLocation.parse(model);
+            this.wheels=10; this.extent=4.3;
+            String base=id.getPath()+"_treads";
+            this.texture=ResourceLocation.fromNamespaceAndPath(Living.ID,"textures/"+base+".png");
+            try(var stream=TrackRenderer.class.getResourceAsStream("/assets/"+Living.ID+"/"+base+".bin")){
+                if(stream==null)throw new IOException("Missing track data");
+                var data=new DataInputStream(stream);
+                links=data.readInt(); steps=data.readInt(); teeth=data.readInt(); int faces=data.readInt();
+                if(links<16||links>256||steps!=64||teeth<1||faces<5||faces>128)
+                    throw new IOException("Incorrect track data");
+                path=new float[links*steps*4];
+                for(int i=0;i<path.length;i++)path[i]=data.readFloat();
+                shoe=new float[faces][23];
+                for(float[] quad:shoe)for(int i=0;i<quad.length;i++)quad[i]=data.readFloat();
+                if(data.read()!=-1)throw new IOException("Unexpected trailing track data");
+            } catch(IOException ex) {
+                throw new IllegalStateException("Tread geometry for "+model,ex);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void render(RenderLevelStageEvent event) {
+        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_ENTITIES)return;
+        var mc=Minecraft.getInstance();
+        if(mc.level==null || mc.player==null)return;
+        var camera=event.getCamera().getPosition();
+        float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        var pose=event.getPoseStack().last();
+        var buffers=mc.renderBuffers().bufferSource();
+        RenderType layer=null;
+        VertexConsumer v=null;
+        Belt active=null;
+        for(var entity:mc.level.entitiesForRendering()){
+            if(!(entity instanceof PickupTruckEntity truck) || truck.isRemoved() || truck.isInvisible())continue;
+            var type=truck.vehicleType();
+            if(type==null)continue;
+            Belt belt=CAT.id.equals(type.id)?CAT:POD.id.equals(type.id)?POD:null;
+            if(belt==null || truck.spec().wheels!=belt.wheels)continue;
+            double dist=camera.distanceToSqr(truck.position());
+            if(dist>64*64 || !event.getFrustum().isVisible(truck.getBoundingBox().inflate(belt.extent)))continue;
+            Vec3 o=truck.framePoint(0,0,0,partial);
+            Vec3 x=truck.framePoint(0,1,0,partial).subtract(o);
+            Vec3 y=truck.framePoint(0,0,1,partial).subtract(o);
+            Vec3 z=truck.framePoint(-1,0,0,partial).subtract(o);
+            Matrix3f axes=new Matrix3f((float)x.x,(float)x.y,(float)x.z,
+                (float)y.x,(float)y.y,(float)y.z,(float)z.x,(float)z.y,(float)z.z);
+            Matrix4f pos=new Matrix4f(pose.pose()).translate((float)(o.x-camera.x),
+                (float)(o.y-camera.y),(float)(o.z-camera.z)).mul(new Matrix4f(axes));
+            Matrix3f normal=new Matrix3f(pose.normal()).mul(axes);
+            int light=LevelRenderer.getLightColor(mc.level,truck.blockPosition().above());
+            if(active!=belt){
+                if(layer!=null)buffers.endBatch(layer);
+                active=belt;
+                layer=RenderType.entityCutoutNoCull(belt.texture);
+                v=buffers.getBuffer(layer);
+            }
+            // The middle axle is not steered. Vettura orders hubs by axle and side.
+            int hub=belt.wheels/2-1;
+            for(int idx=hub;idx<hub+2;idx++){
+                float centre=(float)truck.spec().hubX[idx];
+                float angle=truck.wheelSpin(idx,partial);
+
+                if(dist<=64*64)drawBelt(belt,v,pos,normal,light,centre,angle,dist>32*32);
+            }
+        }
+        if(layer!=null)buffers.endBatch(layer);
+    }
+
+    // A full wheel revolution advances an integral number of pitches. Keeping just the
+    // sub-pitch phase allows the spin to wrap at 2*pi without a visible jump.
+    private static void drawBelt(Belt belt,VertexConsumer v,Matrix4f pos,Matrix3f normal,int light,
+                                 float centre,float angle,boolean distant) {
+        double pitch=Float.isFinite(angle)?angle*(belt.teeth/(2*Math.PI)):0;
+        double frame=(pitch-Math.floor(pitch))*belt.steps;
+        int step=(int)frame;
+        if(step==belt.steps){step=0;frame=0;}
+        float alpha=(float)(frame-step);
+        int count=distant?5:belt.shoe.length;
+        Vector3f n=new Vector3f();
+        for(int link=0;link<belt.links;link++){
+            int k=(link*belt.steps+step)*4;
+            int next=k+4==belt.path.length?0:k+4;
+            float y=belt.path[k]+alpha*(belt.path[next]-belt.path[k]);
+            float z=belt.path[k+1]+alpha*(belt.path[next+1]-belt.path[k+1]);
+            float ny=belt.path[k+2]+alpha*(belt.path[next+2]-belt.path[k+2]);
+            float nz=belt.path[k+3]+alpha*(belt.path[next+3]-belt.path[k+3]);
+            for(int face=0;face<count;face++){
+                float[] q=belt.shoe[face];
+                normal.transform(q[0],q[1]*ny+q[2]*nz,q[1]*nz-q[2]*ny,n).normalize();
+                for(int i=3;i<23;i+=5){
+                    float h=q[i+1],t=q[i+2];
+                    v.addVertex(pos,centre+q[i],y+ny*h+nz*t,z+nz*h-ny*t)
+                        .setColor(255,255,255,255).setUv(q[i+3],q[i+4])
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(n.x,n.y,n.z);
+                }
+            }
+        }
+    }
+}

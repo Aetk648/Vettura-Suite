@@ -1,0 +1,8 @@
+{
+  "message.pinecamp_roadwear.park": "Park and have passengers disembark first",
+  "message.pinecamp_roadwear.locked": "Unlock the vehicle first",
+  "message.pinecamp_roadwear.repair": "Repair body damage to restore the finish",
+  "message.pinecamp_roadwear.busy": "The original finish is being restored",
+  "message.pinecamp_roadwear.clean": "Already clean",
+  "message.pinecamp_roadwear.started": "Cleaning started. The finish will return in about 60 seconds."
+}

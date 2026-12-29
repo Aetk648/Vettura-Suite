@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "sandline.mixins",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["FifthWheel", "DriveFrame"],
+  "client": ["TowChase", "FifthView"],
+  "injectors": {"defaultRequire": 1}
+}

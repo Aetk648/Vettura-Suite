@@ -1,0 +1,5 @@
+{
+  "key.categories.pinecamp_winch": "Frostline",
+  "key.pinecamp_winch.winch": "Winch · Take hook / Attach / Hold to reel",
+  "key.pinecamp_winch.alternate": "Winch fallback when the main key matches AtomChat"
+}

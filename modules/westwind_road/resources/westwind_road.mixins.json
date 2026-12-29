@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "westwind.road.mixins",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BarMap",
+    "Coupler",
+    "FifthWheel",
+    "FreightAim",
+    "CoachRoom",
+    "GalleySurface"
+  ],
+  "client": [
+    "GarageInfo",
+    "CoachDraw",
+    "ReadingLight",
+    "WorkLight"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

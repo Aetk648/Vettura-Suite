@@ -1,0 +1,13 @@
+# Merge these entries into the existing suite metadata when integrating the source.
+# Each configuration is registered once.
+[[mixins]]
+config="pinecamp_galley.mixins.json"
+
+[[mixins]]
+config="postline_chase.mixins.json"
+
+[[mixins]]
+config="roadwear.mixins.json"
+
+[[mixins]]
+config="westwind_road.mixins.json"

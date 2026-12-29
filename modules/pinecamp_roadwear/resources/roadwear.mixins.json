@@ -1,0 +1,7 @@
+{
+ "required": true, "minVersion":"0.8", "package":"roadwear.mixin",
+ "compatibilityLevel":"JAVA_21",
+ "mixins":["WorkshopMixin"],
+ "client":["BodyRendererMixin"],
+ "injectors":{"defaultRequire":1}
+}
